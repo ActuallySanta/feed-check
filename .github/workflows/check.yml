@@ -1,0 +1,28 @@
+name: Feed check
+on:
+  workflow_dispatch:
+    inputs:
+      feed_url:
+        description: Full RSS feed address
+        required: true
+        default: https://on.substack.com/feed
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Request the feed three times
+        env:
+          FEED_URL: ${{ inputs.feed_url }}
+        run: |
+          failures=0
+          for attempt in 1 2 3; do
+            status=$(curl -sS -L --max-time 30 -A "feed-check/1.0" -o feed.xml -w '%{http_code}' "$FEED_URL" || true)
+            posts=$(grep -o '<item>' feed.xml | wc -l || true)
+            full=$(grep -o '<content:encoded>' feed.xml | wc -l || true)
+            echo "RESULT attempt=$attempt status=$status posts=$posts full_text=$full bytes=$(wc -c < feed.xml)"
+            if [ "$status" != 200 ] || [ "$posts" -eq 0 ]; then failures=$((failures+1)); fi
+            sleep 10
+          done
+          [ "$failures" -eq 0 ]
